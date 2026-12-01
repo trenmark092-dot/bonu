@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: telegram-order-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --workers 1 --threads 4 --timeout 120
+    healthCheckPath: /health
+    envVars:
+      - key: BOT_TOKEN
+        sync: false
+      - key: ADMIN_IDS
+        sync: false
+      - key: OWNER_NAME
+        sync: false
+      - key: OWNER_PHONE
+        sync: false
+      - key: OWNER_USERNAME
+        sync: false
+      - key: OWNER_ABOUT
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: CURRENCY
+        value: "so'm"
