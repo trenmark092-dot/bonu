@@ -100,12 +100,17 @@ pip install -r requirements.txt
 gunicorn app:app --workers 1 --threads 4 --timeout 120
 ```
 
-5. Render'dagi `Environment` bo'limida quyidagilarni kiriting:
+5. Birinchi deploy vaqtida `ADMIN_IDS` qiymatini hali bilmasangiz, uni hozircha bo'sh qoldiring. Yangilangan kod bunday holatda ham ishga tushadi. Deploy tugagach, Telegram'da o'z botingizga shaxsiy akkauntingizdan `/myid` yuboring va chiqqan raqamni nusxalang.
+6. Render Dashboard → Web Service (`telegram-order-bot`) → `Environment` bo'limida `ADMIN_IDS` kalitini yarating yoki tahrirlang. `Value` maydoniga faqat raqamni kiriting, masalan `123456789`. Bir nechta admin uchun vergul bilan ajrating: `123456789,987654321`. `@username`, `https://t.me/...` yoki qo'shtirnoq ishlatmang. `Save Changes` bosilgach, Render qayta deploy qiladi.
+
+**Muhim:** `ADMIN_IDS` bo'sh bo'lsa, bot ishga tushadi va `/myid` javob beradi, lekin xavfsizlik uchun mijozlardan buyurtma qabul qilish vaqtincha bloklanadi. Admin ID kiritilib, deploy tugagach buyurtma berish faollashadi.
+
+7. Quyidagi `Environment` sozlamalarini ham tekshiring:
 
 | Kalit | Qiymat |
 |---|---|
 | `BOT_TOKEN` | BotFather bergan token |
-| `ADMIN_IDS` | Admin Telegram ID raqamlari, bir nechta bo'lsa vergul bilan |
+| `ADMIN_IDS` | Admin Telegram ID raqamlari, bir nechta bo'lsa vergul bilan (faqat raqamlar) |
 | `OWNER_NAME` | Sotuvchi ismi yoki kompaniya nomi |
 | `OWNER_PHONE` | Sotuvchi telefon raqami |
 | `OWNER_USERNAME` | Telegram username, `@` belgisiz |

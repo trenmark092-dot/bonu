@@ -47,17 +47,36 @@ logging.basicConfig(
 logger = logging.getLogger("order_bot")
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-ADMIN_IDS_RAW = os.getenv("ADMIN_IDS", "").strip()
-ADMIN_IDS = {
-    int(value.strip())
-    for value in ADMIN_IDS_RAW.split(",")
-    if value.strip().isdigit()
-}
+
+
+def parse_admin_ids(raw_value: str) -> set[int]:
+    """ADMIN_IDS qiymatidan vergul/bo'sh joy bilan ajratilgan Telegram ID'larni oladi."""
+    parsed: set[int] = set()
+    invalid_values: list[str] = []
+    for value in re.split(r"[,;\s]+", raw_value or ""):
+        value = value.strip()
+        if not value:
+            continue
+        if value.isdecimal() and int(value) > 0:
+            parsed.add(int(value))
+        else:
+            invalid_values.append(value)
+    if invalid_values:
+        logger.warning("ADMIN_IDS ichida noto'g'ri qiymatlar e'tiborsiz qoldirildi: %s", ", ".join(invalid_values))
+    return parsed
+
+
+# ADMIN_IDS asosiy nom. ADMIN_ID eski/yakka sozlama uchun zaxira alias sifatida qabul qilinadi.
+ADMIN_IDS_RAW = (os.getenv("ADMIN_IDS") or os.getenv("ADMIN_ID") or "").strip()
+ADMIN_IDS = parse_admin_ids(ADMIN_IDS_RAW)
 
 if not BOT_TOKEN:
     raise RuntimeError("BOT_TOKEN topilmadi. .env faylini yoki Render Environment sozlamalarini tekshiring.")
 if not ADMIN_IDS:
-    raise RuntimeError("ADMIN_IDS bo'sh. Bot egasining Telegram ID raqamini kiriting.")
+    logger.warning(
+        "ADMIN_IDS sozlanmagan. Ilova ishga tushadi, ammo admin funksiyalari va buyurtma berish "
+        "ADMIN_IDS Render Environment'da to'ldirilguncha ishlamaydi. Telegram'da /myid yuboring."
+    )
 
 CURRENCY = os.getenv("CURRENCY", "so'm").strip() or "so'm"
 DATABASE_URL = (os.getenv("DATABASE_URL") or "sqlite:///bot.db").strip()
@@ -548,6 +567,9 @@ def order_admin_markup(order_id: int) -> telebot.types.InlineKeyboardMarkup:
 
 
 def notify_admins_about_order(order_id: int) -> None:
+    if not ADMIN_IDS:
+        logger.error("Buyurtma #%s uchun admin xabari yuborilmadi: ADMIN_IDS sozlanmagan.", order_id)
+        return
     with SessionLocal() as session:
         order = session.get(Order, order_id)
         if order is None:
@@ -622,6 +644,14 @@ def finish_checkout(user_id: int, chat_id: int, comment: str = "") -> None:
 
 
 def start_checkout(chat_id: int, user_id: int) -> None:
+    if not ADMIN_IDS:
+        bot.send_message(
+            chat_id,
+            "⚠️ Bot egasi hali administrator Telegram ID raqamini sozlamagan.\n"
+            "Buyurtmalar vaqtincha qabul qilinmaydi. Bot egasi Telegram'da /myid buyrug'i orqali "
+            "ID raqamini olib, Render → Environment bo'limidagi ADMIN_IDS qiymatiga kiritishi kerak.",
+        )
+        return
     rows, _ = get_cart_data(user_id)
     if not rows:
         bot.send_message(chat_id, "Savatchangiz bo'sh. Avval katalogdan mahsulot tanlang.")
@@ -692,7 +722,16 @@ def handle_cancel(message):
 @bot.message_handler(commands=["myid"])
 def handle_myid(message):
     ensure_user(message.from_user)
-    bot.reply_to(message, f"Sizning Telegram ID: <code>{message.from_user.id}</code>")
+    response = f"Sizning Telegram ID: <code>{message.from_user.id}</code>"
+    if not ADMIN_IDS:
+        response += (
+            "\n\n⚠️ Botda admin ID hali sozlanmagan. Yuqoridagi raqamni nusxalang va "
+            "Render → telegram-order-bot → Environment bo'limida ADMIN_IDS kalitiga qiymat qilib kiriting. "
+            "So'ng Save Changes / Redeploy qiling."
+        )
+    elif is_admin(message.from_user.id):
+        response += "\n\n✅ Siz bot administratori sifatida sozlangansiz."
+    bot.reply_to(message, response)
 
 
 @bot.message_handler(commands=["delete_my_data"])
@@ -1207,7 +1246,11 @@ def health():
     try:
         with engine.connect() as connection:
             connection.exec_driver_sql("SELECT 1")
-        return jsonify({"status": "ok", "database": "connected"}), 200
+        return jsonify({
+            "status": "ok",
+            "database": "connected",
+            "admin_configured": bool(ADMIN_IDS),
+        }), 200
     except Exception:
         logger.exception("Health check: database ulanmadi")
         return jsonify({"status": "error", "database": "unavailable"}), 503
